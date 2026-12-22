@@ -836,57 +836,49 @@
     // ═══ LIVE VISITOR COUNTER ═══════════════════════════════════
     // ════════════════════════════════════════════════════════════
     (function initVisitorCounter() {
-      const el = document.getElementById('vc-num'); const elB = document.getElementById('visitor-count');
-      if (!el) return;
-
-      const STORAGE_KEY = 'zk-page-view-count';
-
-      function format(n) { return n.toLocaleString('en-US'); }
-
-      function localFallback() {
-        // Keep only a real count returned earlier by the counter service.
-        let stored;
-        try { stored = Number(localStorage.getItem(STORAGE_KEY)); } catch (e) {}
-        if (Number.isSafeInteger(stored) && stored > 0) {
-          animateTo(stored);
-        } else {
-          el.textContent = '—';
-          if (elB) elB.textContent = '—';
-        }
-      }
+      const el = document.getElementById('vc-num');
+      const STORAGE_KEY = 'zk-page-views-v2';
+      // Only the real site adds a view; local copies and previews just read the total.
+      const isLive = /^(www\.)?zeekayeditz\.com$/.test(location.hostname);
+      if (!el && !isLive) return;
 
       function animateTo(target) {
+        if (!el) return;
         const duration = 1400;
         const start = performance.now();
-        const startVal = 0;
         const easeOut = t => 1 - Math.pow(1 - t, 3);
         function tick(now) {
-          const t = Math.min((now - start) / duration, 1);
-          const val = Math.round(startVal + (target - startVal) * easeOut(t));
-          el.textContent = format(val); if (elB) elB.textContent = format(val);
+          const t = Math.max(0, Math.min((now - start) / duration, 1));
+          el.textContent = Math.round(target * easeOut(t)).toLocaleString('en-US');
           if (t < 1) requestAnimationFrame(tick);
         }
         requestAnimationFrame(tick);
       }
 
-      // Try free counter API first, fall back to localStorage if it fails
-      const API_URL = 'https://api.counterapi.dev/v1/zeekayeditz/visits/up';
-      const ctrl = new AbortController();
-      const timeoutId = setTimeout(() => ctrl.abort(), 3500);
+      // If the service is down, show the last real total, or hide the badge instead of a dash.
+      function fallback() {
+        if (!el) return;
+        let stored = 0;
+        try { stored = Number(localStorage.getItem(STORAGE_KEY)); } catch (e) {}
+        if (Number.isSafeInteger(stored) && stored > 0) { animateTo(stored); return; }
+        const badge = el.closest('.visitor-counter');
+        if (badge) badge.style.display = 'none';
+      }
 
-      fetch(API_URL, { signal: ctrl.signal })
-        .then(r => r.ok ? r.json() : Promise.reject('bad status'))
+      const API_URL = 'https://abacus.jasoncameron.dev/' + (isLive ? 'hit' : 'get') + '/zeekayeditz.com/page-views';
+      const ctrl = new AbortController();
+      const timeoutId = setTimeout(() => ctrl.abort(), 8000);
+
+      fetch(API_URL, { signal: ctrl.signal, cache: 'no-store' })
+        .then(r => r.ok ? r.json() : Promise.reject(new Error('bad status')))
         .then(data => {
-          clearTimeout(timeoutId);
-          const n = (data && (data.count || data.value)) || 0;
-          if (n > 0) {
-            try { localStorage.setItem(STORAGE_KEY, String(n)); } catch(e) {}
-            animateTo(n);
-          } else {
-            localFallback();
-          }
+          const n = Number(data && data.value);
+          if (!Number.isSafeInteger(n) || n < 1) throw new Error('bad count');
+          try { localStorage.setItem(STORAGE_KEY, String(n)); } catch (e) {}
+          animateTo(n);
         })
-        .catch(() => { clearTimeout(timeoutId); localFallback(); });
+        .catch(fallback)
+        .finally(() => clearTimeout(timeoutId));
     })();
 
     // ════════════════════════════════════════════════════════════
