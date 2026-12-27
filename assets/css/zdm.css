@@ -4,3 +4,4 @@
 .zdm-page{cursor:auto}.zdm-page a,.zdm-page button,.zdm-page summary{cursor:pointer}
 
 .light .zdm-free,.light .zdm-app-go{color:#785612}
+.zdm-access{max-width:550px;margin:0;padding:16px 20px;line-height:1.7}.zdm-access b{color:var(--text-primary)}
